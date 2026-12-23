@@ -26,8 +26,11 @@
     user-select: none;
     -webkit-user-select: none;
   }
-  #controls { position: fixed; z-index: 1; top: 12px; left: 12px; display: flex; gap: 12px; }
-  #controls button {
+  #settingsBtn {
+    position: fixed;
+    z-index: 1;
+    top: 12px;
+    left: 12px;
     width: 56px;
     height: 56px;
     padding: 0;
@@ -35,8 +38,20 @@
     background: #ffffff26;
     font-size: 28px;
   }
-  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-  #start[hidden] { display: none; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .overlay[hidden] { display: none; }
+  #settings { z-index: 2; background: #000000a6; }
+  #panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 280px;
+    padding: 24px;
+    border-radius: 28px;
+    background: #2c3260;
+  }
+  #panel button { padding: 16px; border-radius: 999px; background: #ffffff26; font-size: 22px; }
+  #panel #resumeBtn { background: #ff5c8a; font-weight: bold; }
   #startBtn {
     padding: 24px 56px;
     border-radius: 999px;
@@ -48,11 +63,15 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="controls">
-  <button id="modeBtn" aria-label="Сменить режим">🐶</button>
-  <button id="soundBtn" aria-label="Звук">🔊</button>
+<button id="settingsBtn" aria-label="Настройки">⚙️</button>
+<div id="start" class="overlay"><button id="startBtn">▶ Старт</button></div>
+<div id="settings" class="overlay" hidden>
+  <div id="panel">
+    <button id="modeBtn">⭕ Кольца</button>
+    <button id="soundBtn">🔊 Звук включён</button>
+    <button id="resumeBtn">▶ Продолжить</button>
+  </div>
 </div>
-<div id="start"><button id="startBtn">▶ Старт</button></div>
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
@@ -80,6 +99,8 @@ let nextRingAt = 0;
 let hue = 0;
 let mode = 'rings';
 let started = false;
+let paused = false;
+let clock = 0;
 let muted = false;
 let score = 0;
 let level = 1;
@@ -177,6 +198,7 @@ function playSound(notes = [523, 659, 784]) {
 ['pointerdown', 'pointerup', 'keydown', 'touchstart', 'touchend'].forEach(e => addEventListener(e, unlockAudio));
 
 function move(x, y) {
+  if (paused) return;
   pointer.x = x;
   pointer.y = y;
   pointer.active = true;
@@ -188,26 +210,40 @@ addEventListener('pointermove', e => move(e.clientX, e.clientY));
 addEventListener('pointerdown', e => move(e.clientX, e.clientY));
 addEventListener('contextmenu', e => e.preventDefault());
 function showHint() {
-  hintUntil = performance.now() + 3000;
+  hintUntil = clock + 3000;
 }
 function toggleMode() {
   mode = mode === 'rings' ? 'animals' : 'rings';
   ring = null;
   nextRingAt = 0;
-  modeBtn.textContent = mode === 'rings' ? '🐶' : '⭕';
+  modeBtn.textContent = mode === 'rings' ? '⭕ Кольца' : '🐶 Зверюшки';
 }
 
 // Buttons
 const modeBtn = document.getElementById('modeBtn');
 const soundBtn = document.getElementById('soundBtn');
-modeBtn.addEventListener('click', () => {
-  toggleMode();
-  modeBtn.blur();
+const settingsBtn = document.getElementById('settingsBtn');
+const settings = document.getElementById('settings');
+function setPaused(value) {
+  paused = value;
+  settings.hidden = !value;
+  pointer.active = false;
+}
+settingsBtn.addEventListener('click', () => {
+  setPaused(true);
+  settingsBtn.blur();
 });
-soundBtn.addEventListener('click', () => {
+document.getElementById('resumeBtn').addEventListener('click', () => setPaused(false));
+settings.addEventListener('click', e => {
+  if (e.target === settings) setPaused(false);
+});
+modeBtn.addEventListener('click', toggleMode);
+soundBtn.addEventListener('click', async () => {
   muted = !muted;
-  soundBtn.textContent = muted ? '🔇' : '🔊';
-  soundBtn.blur();
+  soundBtn.textContent = muted ? '🔇 Звук выключен' : '🔊 Звук включён';
+  if (muted) return;
+  await unlockAudio();
+  playSound();
 });
 document.getElementById('startBtn').addEventListener('click', async () => {
   started = true;
@@ -217,7 +253,7 @@ document.getElementById('startBtn').addEventListener('click', async () => {
 });
 
 addEventListener('keydown', e => {
-  if (!started) return;
+  if (!started || paused) return;
   if (e.code === 'Space') {
     e.preventDefault();
     showHint();
@@ -412,10 +448,16 @@ function drawHud(now) {
 }
 
 let lastFrameAt = 0;
-function loop(now) {
+function loop(frameAt) {
+  requestAnimationFrame(loop);
+  const elapsed = frameAt - lastFrameAt;
+  lastFrameAt = frameAt;
+  if (paused) return;
+
+  clock += elapsed;
+  const now = clock;
   // 1 = one frame at 60 fps
-  const dt = Math.min(3, (now - lastFrameAt) * 60 / 1000);
-  lastFrameAt = now;
+  const dt = Math.min(3, elapsed * 60 / 1000);
 
   ctx.fillStyle = '#1b1f3b';
   ctx.fillRect(0, 0, W, H);
@@ -431,7 +473,6 @@ function loop(now) {
   drawParticles(dt);
   drawHud(now);
   drawTrail(dt);
-  requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 </script>
