@@ -18,10 +18,41 @@
     overscroll-behavior: none;
   }
   canvas { display: block; cursor: none; }
+  button {
+    border: 0;
+    color: #fff;
+    font-family: sans-serif;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #controls { position: fixed; top: 12px; left: 12px; display: flex; gap: 12px; }
+  #controls button {
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border-radius: 50%;
+    background: #ffffff26;
+    font-size: 28px;
+  }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #start[hidden] { display: none; }
+  #startBtn {
+    padding: 24px 56px;
+    border-radius: 999px;
+    background: #ff5c8a;
+    font-size: 40px;
+    font-weight: bold;
+  }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="controls">
+  <button id="modeBtn" aria-label="Сменить режим">🐶</button>
+  <button id="soundBtn" aria-label="Звук">🔊</button>
+</div>
+<div id="start"><button id="startBtn">▶ Старт</button></div>
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
@@ -48,6 +79,8 @@ let ring = null;
 let nextRingAt = 0;
 let hue = 0;
 let mode = 'rings';
+let started = false;
+let muted = false;
 let score = 0;
 let level = 1;
 let levelUpAt = -Infinity;
@@ -109,10 +142,10 @@ function pop(now) {
 let audio = null;
 function unlockAudio() {
   if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-  if (audio.state === 'suspended') audio.resume();
+  if (audio.state !== 'running') return audio.resume();
 }
 function playSound(notes = [523, 659, 784]) {
-  if (!audio || audio.state !== 'running') return;
+  if (muted || !audio || audio.state !== 'running') return;
   const t = audio.currentTime;
   notes.forEach((f, i) => {
     const o = audio.createOscillator();
@@ -147,8 +180,30 @@ function toggleMode() {
   mode = mode === 'rings' ? 'animals' : 'rings';
   ring = null;
   nextRingAt = 0;
+  modeBtn.textContent = mode === 'rings' ? '🐶' : '⭕';
 }
+
+// Buttons
+const modeBtn = document.getElementById('modeBtn');
+const soundBtn = document.getElementById('soundBtn');
+modeBtn.addEventListener('click', () => {
+  toggleMode();
+  modeBtn.blur();
+});
+soundBtn.addEventListener('click', () => {
+  muted = !muted;
+  soundBtn.textContent = muted ? '🔇' : '🔊';
+  soundBtn.blur();
+});
+document.getElementById('startBtn').addEventListener('click', async () => {
+  started = true;
+  document.getElementById('start').hidden = true;
+  await unlockAudio();
+  playSound();
+});
+
 addEventListener('keydown', e => {
+  if (!started) return;
   if (e.code === 'Space') {
     e.preventDefault();
     showHint();
@@ -166,6 +221,7 @@ addEventListener('touchstart', e => {
 });
 addEventListener('touchend', e => {
   clearTimeout(modeHoldTimer);
+  if (e.target !== canvas) return;
   if (e.touches.length || e.changedTouches.length > 1) return;
   const now = performance.now();
   if (now - lastTapAt < 300) { showHint(); lastTapAt = 0; } else lastTapAt = now;
@@ -335,7 +391,7 @@ function loop(now) {
   ctx.fillStyle = '#1b1f3b';
   ctx.fillRect(0, 0, W, H);
 
-  if (!ring && now >= nextRingAt) spawnRing(now);
+  if (started && !ring && now >= nextRingAt) spawnRing(now);
   if (ring) {
     if (now < hintUntil) drawHint(now);
     drawRing(now);
