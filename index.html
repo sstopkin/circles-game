@@ -54,6 +54,8 @@ let levelUpAt = -Infinity;
 let hintUntil = 0;
 const ANIMALS = ['🐶', '🐱', '🐰', '🐻', '🐼', '🦊', '🐸', '🐷', '🐮', '🐵', '🐥', '🦁', '🐯', '🐨'];
 
+addEventListener('resize', () => { ring = null; });
+
 function rand(a, b) { return a + Math.random() * (b - a); }
 
 function spawnRing(now) {
@@ -152,7 +154,7 @@ addEventListener('keydown', e => {
     showHint();
     return;
   }
-  if (e.code === 'KeyM') toggleMode();
+  if (e.code === 'KeyM' && !e.repeat) toggleMode();
 });
 
 // Touch gestures: double tap = hint, hold three fingers for 1 s = switch mode
@@ -251,10 +253,10 @@ function drawRing(now) {
   ctx.fill();
 }
 
-function drawTrail() {
+function drawTrail(dt) {
   for (let i = 0; i < trail.length; i++) {
     const p = trail[i];
-    p.life -= 0.025;
+    p.life -= 0.025 * dt;
     if (p.life <= 0) continue;
     const size = 6 + (i / trail.length) * 18;
     ctx.fillStyle = `hsla(${p.hue}, 100%, 65%, ${p.life * (i / trail.length)})`;
@@ -276,14 +278,14 @@ function drawTrail() {
   }
 }
 
-function drawParticles() {
+function drawParticles(dt) {
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vx *= 0.96;
-    p.vy = p.vy * 0.96 + 0.15;
-    p.life -= 0.02;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.96 ** dt;
+    p.vy = p.vy * 0.96 ** dt + 0.15 * dt;
+    p.life -= 0.02 * dt;
     if (p.life <= 0) { particles.splice(i, 1); continue; }
     ctx.globalAlpha = p.life;
     ctx.fillStyle = p.color;
@@ -324,7 +326,12 @@ function drawHud(now) {
   }
 }
 
+let lastFrameAt = 0;
 function loop(now) {
+  // 1 = one frame at 60 fps
+  const dt = Math.min(3, (now - lastFrameAt) * 60 / 1000);
+  lastFrameAt = now;
+
   ctx.fillStyle = '#1b1f3b';
   ctx.fillRect(0, 0, W, H);
 
@@ -335,9 +342,9 @@ function loop(now) {
     if (pointer.active && Math.hypot(pointer.x - ring.x, pointer.y - ring.y) < ring.r * 1.15) pop(now);
   }
 
-  drawParticles();
+  drawParticles(dt);
   drawHud(now);
-  drawTrail();
+  drawTrail(dt);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
